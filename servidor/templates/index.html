@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campainha Inteligente</title>
+</head>
+<body style="text-align: center; max-width: 800px; margin: 0 auto; padding: 20px;">
+    <h1>Campainha Inteligente</h1>
+    
+    <div>
+        <h2>Status do Sistema</h2>
+        <p>Sistema ativo e aguardando toques...</p>
+        <p id="status">Última atualização: <span id="hora-atual"></span></p>
+    </div>
+
+    <hr>
+
+    <div>
+        <h2>Simulador de Campainha</h2>
+        <p>Clique no botão para testar o sistema (simula o ESP8266):</p>
+        <div style="border: 2px solid #000; width: 200px; height: 150px; margin: 20px auto; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 20px; font-weight: bold;" onclick="tocarCampainha()">
+            <span>TOCAR</span>
+        </div>
+        <p style="font-size: 14px; margin-top: -10px;">Clique para tocar a campainha</p>
+        <p id="msg-toque"></p>
+    </div>
+
+    <div>
+        <h2>Histórico de Toques</h2>
+        <button onclick="atualizarHistorico()">Atualizar</button>
+        <button onclick="limparHistorico()">Limpar Histórico</button>
+        
+        <p>Total de toques: <strong id="total-toques">0</strong></p>
+        
+        <table border="1" cellpadding="10" cellspacing="0" style="margin: 0 auto;">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Data e Hora</th>
+                </tr>
+            </thead>
+            <tbody id="tabela-historico">
+                <tr>
+                    <td colspan="2">Carregando histórico...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <hr>
+
+    <div>
+        <h2>Informações do Projeto</h2>
+        <p><strong>Descrição:</strong> Sistema de campainha inteligente com ESP8266</p>
+        <p><strong>Recursos:</strong></p>
+        <ul style="text-align: left; display: inline-block;">
+            <li>Detecção de toque via botão físico no ESP8266</li>
+            <li>Notificação push no celular via Pushbullet</li>
+            <li>Interface web para monitoramento</li>
+            <li>Histórico completo de toques em banco de dados</li>
+        </ul>
+    </div>
+
+    <script>
+        function atualizarHora() {
+            const agora = new Date();
+            const horaFormatada = agora.toLocaleString('pt-BR');
+            document.getElementById('hora-atual').textContent = horaFormatada;
+        }
+        
+        setInterval(atualizarHora, 1000);
+        atualizarHora();
+
+        async function tocarCampainha() {
+            const msgElement = document.getElementById('msg-toque');
+            msgElement.textContent = 'Enviando toque...';
+            
+            try {
+                const response = await fetch('/api/toque', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ evento: 'campainha_tocada' })
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    msgElement.textContent = 'Campainha tocada com sucesso! ' + data.data_hora;
+                    msgElement.style.color = 'green';
+                    setTimeout(atualizarHistorico, 500);
+                } else {
+                    msgElement.textContent = 'Erro: ' + data.mensagem;
+                    msgElement.style.color = 'red';
+                }
+            } catch (error) {
+                msgElement.textContent = 'Erro ao conectar com o servidor: ' + error;
+                msgElement.style.color = 'red';
+            }
+        }
+
+        async function testarNotificacao() {
+            const msgElement = document.getElementById('msg-notificacao');
+            msgElement.textContent = 'Enviando notificação de teste...';
+            
+            try {
+                const response = await fetch('/api/testar-notificacao', {
+                    method: 'POST'
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    msgElement.textContent = 'Notificação enviada! Verifique seu celular.';
+                    msgElement.style.color = 'green';
+                } else {
+                    msgElement.textContent = data.mensagem;
+                    msgElement.style.color = 'red';
+                }
+            } catch (error) {
+                msgElement.textContent = 'Erro: ' + error;
+                msgElement.style.color = 'red';
+            }
+        }
+
+        async function atualizarHistorico() {
+            const tabelaBody = document.getElementById('tabela-historico');
+            const totalElement = document.getElementById('total-toques');
+            
+            tabelaBody.innerHTML = '<tr><td colspan="2">Carregando...</td></tr>';
+            
+            try {
+                const response = await fetch('/api/historico?limite=50');
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    totalElement.textContent = data.total;
+                    
+                    if (data.historico.length === 0) {
+                        tabelaBody.innerHTML = '<tr><td colspan="2">Nenhum toque registrado ainda.</td></tr>';
+                    } else {
+                        tabelaBody.innerHTML = '';
+                        
+                        data.historico.forEach(registro => {
+                            const linha = document.createElement('tr');
+                            linha.innerHTML = `
+                                <td>${registro.id}</td>
+                                <td>${registro.data_hora}</td>
+                            `;
+                            tabelaBody.appendChild(linha);
+                        });
+                    }
+                } else {
+                    tabelaBody.innerHTML = '<tr><td colspan="2">Erro ao carregar histórico.</td></tr>';
+                }
+            } catch (error) {
+                tabelaBody.innerHTML = '<tr><td colspan="2">Erro: ' + error + '</td></tr>';
+            }
+        }
+
+        async function limparHistorico() {
+            if (!confirm('Tem certeza que deseja limpar todo o histórico?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/limpar-historico', {
+                    method: 'POST'
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    alert('Histórico limpo com sucesso!');
+                    atualizarHistorico();
+                } else {
+                    alert('Erro ao limpar histórico: ' + data.mensagem);
+                }
+            } catch (error) {
+                alert('Erro: ' + error);
+            }
+        }
+
+        window.onload = function() {
+            atualizarHistorico();
+            setInterval(atualizarHistorico, 10000);
+        };
+    </script>
+</body>
+</html>
